@@ -1,6 +1,7 @@
 import { onAuthStateChanged, type User } from "firebase/auth";
 import { createContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { auth } from "../firebase/config";
+import { ensureUserData } from "../services/userProgressService";
 
 interface AuthContextValue {
   user: User | null;
@@ -19,8 +20,17 @@ export function AuthProvider({ children }: AuthProviderProps) {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    const unsubscribe = onAuthStateChanged(auth, (currentUser) => {
+    const unsubscribe = onAuthStateChanged(auth, async (currentUser) => {
       setUser(currentUser);
+
+      if (currentUser) {
+        try {
+          await ensureUserData(currentUser);
+        } catch (error) {
+          console.warn("Unable to prepare Firestore user documents.", error);
+        }
+      }
+
       setLoading(false);
     });
 

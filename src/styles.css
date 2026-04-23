@@ -899,6 +899,42 @@ input, select, textarea {
   gap: 10px;
   margin-top: 12px;
 }
+.progress-mini-panel {
+  margin-bottom: 1rem;
+  padding: 0.9rem;
+  border: 1px solid rgba(56, 189, 248, 0.14);
+  border-radius: 16px;
+  background: linear-gradient(145deg, rgba(8, 17, 31, 0.78), rgba(2, 6, 23, 0.64));
+}
+.progress-mini-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.8rem;
+}
+.progress-mini-grid div {
+  display: grid;
+  gap: 0.3rem;
+  min-width: 0;
+}
+.progress-mini-grid strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 1rem;
+  color: #dbeafe;
+}
+.progress-mini-skeleton {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.7rem;
+}
+.progress-mini-skeleton span {
+  height: 54px;
+  border-radius: 14px;
+  background: linear-gradient(90deg, rgba(15, 23, 42, 0.82), rgba(30, 41, 59, 0.92), rgba(15, 23, 42, 0.82));
+  background-size: 200% 100%;
+  animation: shimmer 1.1s linear infinite;
+}
 .toast.success {
   border-color: rgba(52, 211, 153, 0.45);
   color: #bbf7d0;
@@ -1245,6 +1281,11 @@ input, select, textarea {
   to { opacity: 1; transform: translateY(0) scale(1); }
 }
 
+@keyframes shimmer {
+  from { background-position: 200% 0; }
+  to { background-position: -200% 0; }
+}
+
 @media (max-width: 980px) {
   .user-menu-panel {
     right: auto;
@@ -1264,6 +1305,10 @@ input, select, textarea {
   }
   .visual-auth-status span {
     flex: 1;
+  }
+  .progress-mini-grid,
+  .progress-mini-skeleton {
+    grid-template-columns: 1fr;
   }
 }
 

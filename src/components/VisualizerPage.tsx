@@ -3,6 +3,7 @@ import { TreeCanvas } from "./TreeCanvas";
 import { visualizerRegistry } from "../data/registry";
 import { logoutUser } from "../firebase/auth";
 import { useAuth } from "../hooks/useAuth";
+import { useUserProgress } from "../hooks/useUserProgress";
 import type { OperationRequest, OperationType, StepSnapshot, StructureId, VisualizerDefinition } from "../types";
 import type { AuthMode, AuthToastTone } from "./AuthModal";
 
@@ -44,6 +45,9 @@ interface VisualizerPageProps {
 
 export default function VisualizerPage({ initialStructureId, onHome, onOpenAuth, onAuthToast }: VisualizerPageProps) {
   const { user, loading: authLoading } = useAuth();
+  const { progress: userProgress, settings: userSettings, loading: progressLoading, saveVisit, trackOperation, saveSettings } = useUserProgress({
+    onToast: onAuthToast,
+  });
   const [structure, setStructure] = useState<VisualizerDefinition>(defaultStructure);
   const [mode, setMode] = useState<"demo" | "user">("demo");
   const [datasetInput, setDatasetInput] = useState(defaultStructure.demoDataset.join(", "));
@@ -61,6 +65,8 @@ export default function VisualizerPage({ initialStructureId, onHome, onOpenAuth,
   const [showColors, setShowColors] = useState(true);
   const [toast, setToast] = useState({ message: "", tone: "info" as "success" | "error" | "info" });
   const timerRef = useRef<number | null>(null);
+  const hasAppliedRemoteSettingsRef = useRef(false);
+  const shouldSyncSettingsRef = useRef(false);
 
   const currentStep = steps[stepIndex];
   const progress = steps.length > 0 ? ((stepIndex + 1) / steps.length) * 100 : 0;
@@ -98,6 +104,27 @@ export default function VisualizerPage({ initialStructureId, onHome, onOpenAuth,
     setOperationType("insert");
     setValue(String(structure.demoOperations[0]?.value ?? 20));
   }, [structure]);
+
+  useEffect(() => {
+    if (!user || progressLoading || hasAppliedRemoteSettingsRef.current) {
+      return;
+    }
+
+    setSpeed(userSettings.animationSpeed);
+    setShowColors(userSettings.showColors);
+    hasAppliedRemoteSettingsRef.current = true;
+    shouldSyncSettingsRef.current = true;
+  }, [progressLoading, user, userSettings.animationSpeed, userSettings.showColors]);
+
+  useEffect(() => {
+    if (!user) {
+      hasAppliedRemoteSettingsRef.current = false;
+      shouldSyncSettingsRef.current = false;
+      return;
+    }
+
+    void saveVisit(structure.label);
+  }, [saveVisit, structure.label, user]);
 
   const showToast = (message: string, tone: "success" | "error" | "info" = "info") => {
     setToast({ message, tone });
@@ -159,6 +186,26 @@ export default function VisualizerPage({ initialStructureId, onHome, onOpenAuth,
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [goNext, goPrevious, togglePlayback]);
 
+  useEffect(() => {
+    if (!user || !shouldSyncSettingsRef.current || progressLoading) {
+      return;
+    }
+
+    if (userSettings.animationSpeed === speed && userSettings.showColors === showColors) {
+      return;
+    }
+
+    const syncTimer = window.setTimeout(() => {
+      void saveSettings({
+        animationSpeed: speed,
+        showColors,
+        showPseudocode: true,
+      }, { silent: true });
+    }, 450);
+
+    return () => window.clearTimeout(syncTimer);
+  }, [progressLoading, saveSettings, showColors, speed, user, userSettings.animationSpeed, userSettings.showColors]);
+
   const parseDataset = () =>
     datasetInput
       .split(",")
@@ -193,6 +240,9 @@ export default function VisualizerPage({ initialStructureId, onHome, onOpenAuth,
         .map((operation) => formatOperation(operation))
         .join(" → ")}.`,
     );
+    if (user) {
+      void saveVisit(structure.label);
+    }
   };
 
   const runUserOperation = () => {
@@ -204,39 +254,47 @@ export default function VisualizerPage({ initialStructureId, onHome, onOpenAuth,
       const newNumber = Number(newValue);
       if (Number.isNaN(oldNumber) || Number.isNaN(newNumber)) {
         showToast("Enter valid values.", "error");
+        void trackOperation({ structureLabel: structure.label, successful: false, operationType: "update" });
         return;
       }
       if (!base.includes(oldNumber)) {
         showToast(`${oldNumber} not found.`, "error");
+        void trackOperation({ structureLabel: structure.label, successful: false, operationType: "update" });
         return;
       }
       if (base.includes(newNumber)) {
         showToast(`${newNumber} already exists.`, "error");
+        void trackOperation({ structureLabel: structure.label, successful: false, operationType: "update" });
         return;
       }
       const operation: OperationRequest = { type: "update", oldValue: oldNumber, newValue: newNumber };
       runOperation(operation, base);
       showToast(`Updated ${oldNumber} to ${newNumber} successfully.`, "success");
+      void trackOperation({ structureLabel: structure.label, successful: true, operationType: "update" });
       return;
     }
 
     const numericValue = Number(value);
     if (Number.isNaN(numericValue)) {
       showToast("Enter valid value.", "error");
+      void trackOperation({ structureLabel: structure.label, successful: false, operationType });
       return;
     }
 
     if (operationType === "insert" && base.includes(numericValue)) {
       showToast(`${numericValue} already exists.`, "info");
+      void trackOperation({ structureLabel: structure.label, successful: false, operationType });
       return;
     }
     if (operationType === "delete" && base.length === 0) {
       showToast("Nothing to delete.", "error");
+      void trackOperation({ structureLabel: structure.label, successful: false, operationType });
       return;
     }
     if ((operationType === "delete" || operationType === "search") && !base.includes(numericValue)) {
       showToast(`${numericValue} not found.`, operationType === "search" ? "info" : "error");
       runOperation({ type: operationType, value: numericValue }, base);
+      void trackOperation({ structureLabel: structure.label, successful: false, operationType });
       return;
     }
 
@@ -244,6 +302,7 @@ export default function VisualizerPage({ initialStructureId, onHome, onOpenAuth,
     if (operationType === "insert") showToast(`Inserted ${numericValue} successfully.`, "success");
     if (operationType === "delete") showToast(`Deleted ${numericValue} successfully.`, "success");
     if (operationType === "search") showToast(`${numericValue} found.`, "success");
+    void trackOperation({ structureLabel: structure.label, successful: true, operationType });
   };
 
   const reset = () => {
@@ -313,6 +372,43 @@ export default function VisualizerPage({ initialStructureId, onHome, onOpenAuth,
         </section>
 
         <section className="sidebar-bottom-section panel">
+          {user && (
+            <div className="progress-mini-panel">
+              <div className="panel-header">
+                <h2>Progress</h2>
+                <span>{progressLoading ? "Syncing" : "Live"}</span>
+              </div>
+
+              {progressLoading ? (
+                <div className="progress-mini-skeleton" aria-hidden="true">
+                  <span />
+                  <span />
+                  <span />
+                  <span />
+                </div>
+              ) : (
+                <div className="progress-mini-grid">
+                  <div>
+                    <span className="label">Structures completed</span>
+                    <strong>{userProgress.completedStructures.length}</strong>
+                  </div>
+                  <div>
+                    <span className="label">Total operations</span>
+                    <strong>{userProgress.totalOperations}</strong>
+                  </div>
+                  <div>
+                    <span className="label">Current streak</span>
+                    <strong>{userProgress.currentStreak} days</strong>
+                  </div>
+                  <div>
+                    <span className="label">Last structure</span>
+                    <strong>{userProgress.lastVisitedStructure ?? structure.label}</strong>
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+
           <div className="panel-header">
             <h2>Input Mode</h2>
             <span>{mode}</span>
