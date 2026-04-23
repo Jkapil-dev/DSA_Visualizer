@@ -4,6 +4,7 @@ import { visualizerRegistry } from "../data/registry";
 import { useQuoteDeck } from "../hooks/useQuoteDeck";
 import { useScrollToSection } from "../hooks/useScrollToSection";
 import type { StructureId } from "../types";
+import type { AuthMode, AuthToastTone } from "./AuthModal";
 import { Navbar } from "./Navbar";
 import { QuickSelect, type SelectorItem } from "./QuickSelect";
 import { QuoteToast } from "./QuoteToast";
@@ -14,6 +15,8 @@ interface HomePageProps {
   selectedStructure?: StructureId;
   onEnterVisualizer: (structureId?: StructureId) => void;
   onReplayIntro: () => void;
+  onOpenAuth: (mode: AuthMode) => void;
+  onAuthToast: (message: string, tone?: AuthToastTone) => void;
 }
 
 const selectorItems: SelectorItem[] = [
@@ -30,7 +33,7 @@ const selectorItems: SelectorItem[] = [
   { key: "btree", label: "B-Tree", type: "Advanced balanced", difficulty: "Hard", status: "concept", structureId: "b-tree", accent: "#f59e0b" },
 ];
 
-export default function HomePage({ selectedStructure, onEnterVisualizer, onReplayIntro }: HomePageProps) {
+export default function HomePage({ selectedStructure, onEnterVisualizer, onReplayIntro, onOpenAuth, onAuthToast }: HomePageProps) {
   const getQuote = useQuoteDeck();
   const scrollToSection = useScrollToSection();
   const [mode, setMode] = useState<"quick" | "game">("quick");
@@ -89,6 +92,8 @@ export default function HomePage({ selectedStructure, onEnterVisualizer, onRepla
         onAbout={() => scrollToSection("about")}
         onEnterVisualizer={() => onEnterVisualizer(selectedStructure ?? "avl")}
         onReplayIntro={onReplayIntro}
+        onOpenAuth={onOpenAuth}
+        onAuthToast={onAuthToast}
       />
 
       <section className="hero-section" id="home">

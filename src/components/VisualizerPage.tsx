@@ -1,7 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { TreeCanvas } from "./TreeCanvas";
 import { visualizerRegistry } from "../data/registry";
+import { logoutUser } from "../firebase/auth";
+import { useAuth } from "../hooks/useAuth";
 import type { OperationRequest, OperationType, StepSnapshot, StructureId, VisualizerDefinition } from "../types";
+import type { AuthMode, AuthToastTone } from "./AuthModal";
 
 const defaultStructure = visualizerRegistry[0];
 
@@ -35,9 +38,12 @@ function formatOperation(operation: OperationRequest) {
 interface VisualizerPageProps {
   initialStructureId?: StructureId;
   onHome?: () => void;
+  onOpenAuth: (mode: AuthMode) => void;
+  onAuthToast: (message: string, tone?: AuthToastTone) => void;
 }
 
-export default function VisualizerPage({ initialStructureId, onHome }: VisualizerPageProps) {
+export default function VisualizerPage({ initialStructureId, onHome, onOpenAuth, onAuthToast }: VisualizerPageProps) {
+  const { user, loading: authLoading } = useAuth();
   const [structure, setStructure] = useState<VisualizerDefinition>(defaultStructure);
   const [mode, setMode] = useState<"demo" | "user">("demo");
   const [datasetInput, setDatasetInput] = useState(defaultStructure.demoDataset.join(", "));
@@ -265,6 +271,15 @@ export default function VisualizerPage({ initialStructureId, onHome }: Visualize
     showToast(`Random dataset ready: ${next.join(", ")}`, "info");
   };
 
+  const handleLogout = async () => {
+    try {
+      await logoutUser();
+      onAuthToast("Signed out successfully.", "success");
+    } catch {
+      onAuthToast("Could not sign out. Please try again.", "error");
+    }
+  };
+
   return (
     <div className="app-shell">
       <aside className="sidebar visualizer-sidebar">
@@ -387,23 +402,40 @@ export default function VisualizerPage({ initialStructureId, onHome }: Visualize
               <p className="eyebrow">Live structure state</p>
               <h2>{structure.label}</h2>
             </div>
-            <div className="toggles">
-              <label>
-                <input
-                  type="checkbox"
-                  checked={showBalance}
-                  onChange={() => setShowBalance((current) => !current)}
-                />
-                Show balance/index tags
-              </label>
-              <label>
-                <input
-                  type="checkbox"
-                  checked={showColors}
-                  onChange={() => setShowColors((current) => !current)}
-                />
-                Show colors
-              </label>
+            <div className="visual-header-actions">
+              <div className="visual-auth-status">
+                {authLoading ? (
+                  <span>Checking session...</span>
+                ) : user ? (
+                  <>
+                    <span>Signed in as {user.email}</span>
+                    <button onClick={handleLogout}>Logout</button>
+                  </>
+                ) : (
+                  <>
+                    <span>Login to save progress</span>
+                    <button onClick={() => onOpenAuth("login")}>Login</button>
+                  </>
+                )}
+              </div>
+              <div className="toggles">
+                <label>
+                  <input
+                    type="checkbox"
+                    checked={showBalance}
+                    onChange={() => setShowBalance((current) => !current)}
+                  />
+                  Show balance/index tags
+                </label>
+                <label>
+                  <input
+                    type="checkbox"
+                    checked={showColors}
+                    onChange={() => setShowColors((current) => !current)}
+                  />
+                  Show colors
+                </label>
+              </div>
             </div>
           </div>
 
