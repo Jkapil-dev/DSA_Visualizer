@@ -32,39 +32,6 @@ function formatOperation(operation: OperationRequest) {
   return `${operation.type[0].toUpperCase()}${operation.type.slice(1)}(${operation.value})`;
 }
 
-function complexityFor(id: StructureId) {
-  const table: Partial<Record<StructureId, string>> = {
-    avl: "Search/Insert/Delete: O(log n)",
-    "red-black": "Search/Insert/Delete: O(log n)",
-    "binary-heap": "Insert: O(log n), Search: O(n)",
-    trie: "Search/Insert: O(k)",
-    "segment-tree": "Query/Update: O(log n)",
-    "fenwick-tree": "Prefix/Update: O(log n)",
-    queue: "Enqueue/Dequeue: O(1)",
-    stack: "Push/Pop/Top: O(1)",
-    "hash-table": "Average Search/Insert: O(1)",
-    graph: "BFS/DFS: O(V + E)",
-    "b-tree": "Search/Insert: O(log n)",
-  };
-  return table[id] ?? "Operation complexity depends on the selected structure.";
-}
-
-function statsFor(step: StepSnapshot | undefined) {
-  if (!step) {
-    return { nodes: 0, edges: 0, leaves: 0, height: 0, balance: "n/a" };
-  }
-  const parents = new Set(step.edges.map((edge) => edge.from));
-  const leaves = step.nodes.filter((node) => !parents.has(node.id)).length;
-  const maxY = step.nodes.reduce((max, node) => Math.max(max, node.y), 0);
-  const minY = step.nodes.reduce((min, node) => Math.min(min, node.y), maxY);
-  const height = step.nodes.length === 0 ? 0 : Math.max(1, Math.round((maxY - minY) / 90) + 1);
-  const balances = step.nodes
-    .map((node) => node.balanceFactor)
-    .filter((value): value is number => typeof value === "number");
-  const balance = balances.length ? `${Math.min(...balances)} to ${Math.max(...balances)}` : "n/a";
-  return { nodes: step.nodes.length, edges: step.edges.length, leaves, height, balance };
-}
-
 interface VisualizerPageProps {
   initialStructureId?: StructureId;
   onHome?: () => void;
@@ -86,13 +53,12 @@ export default function VisualizerPage({ initialStructureId, onHome }: Visualize
   const [speed, setSpeed] = useState(1250);
   const [showBalance, setShowBalance] = useState(true);
   const [showColors, setShowColors] = useState(true);
-  const [toast, setToast] = useState("");
-  const [history, setHistory] = useState<Array<{ operation: OperationRequest; dataset: number[] }>>([]);
+  const [toast, setToast] = useState({ message: "", tone: "info" as "success" | "error" | "info" });
   const timerRef = useRef<number | null>(null);
 
   const currentStep = steps[stepIndex];
   const progress = steps.length > 0 ? ((stepIndex + 1) / steps.length) * 100 : 0;
-  const stats = statsFor(currentStep);
+  const sidebarStructures = visualizerRegistry.filter((item) => item.id !== "queue" && item.id !== "stack");
 
   const goPrevious = useCallback(() => {
     setStepIndex((current) => Math.max(current - 1, 0));
@@ -127,11 +93,15 @@ export default function VisualizerPage({ initialStructureId, onHome }: Visualize
     setValue(String(structure.demoOperations[0]?.value ?? 20));
   }, [structure]);
 
+  const showToast = (message: string, tone: "success" | "error" | "info" = "info") => {
+    setToast({ message, tone });
+  };
+
   useEffect(() => {
-    if (!toast) {
+    if (!toast.message) {
       return;
     }
-    const toastTimer = window.setTimeout(() => setToast(""), 2200);
+    const toastTimer = window.setTimeout(() => setToast({ message: "", tone: "info" }), 3000);
     return () => window.clearTimeout(toastTimer);
   }, [toast]);
 
@@ -189,14 +159,11 @@ export default function VisualizerPage({ initialStructureId, onHome }: Visualize
       .map((part) => Number(part.trim()))
       .filter((item) => !Number.isNaN(item));
 
-  const runOperation = (operation: OperationRequest, baseDataset = dataset, recordHistory = true) => {
+  const runOperation = (operation: OperationRequest, baseDataset = dataset) => {
     const result = structure.runOperation(baseDataset, operation);
     setSteps(result.steps);
     setStepIndex(0);
     setSummary(result.summary);
-    if (recordHistory) {
-      setHistory((current) => [{ operation, dataset: baseDataset.slice() }, ...current].slice(0, 8));
-    }
     if (mode === "user") {
       setDataset(result.dataset);
       setDatasetInput(result.dataset.join(", "));
@@ -225,11 +192,52 @@ export default function VisualizerPage({ initialStructureId, onHome }: Visualize
   const runUserOperation = () => {
     const base = parseDataset();
     setDataset(base);
-    const operation: OperationRequest =
-      operationType === "update"
-        ? { type: "update", oldValue: Number(oldValue), newValue: Number(newValue) }
-        : { type: operationType, value: Number(value) };
-    runOperation(operation, base);
+
+    if (operationType === "update") {
+      const oldNumber = Number(oldValue);
+      const newNumber = Number(newValue);
+      if (Number.isNaN(oldNumber) || Number.isNaN(newNumber)) {
+        showToast("Enter valid values.", "error");
+        return;
+      }
+      if (!base.includes(oldNumber)) {
+        showToast(`${oldNumber} not found.`, "error");
+        return;
+      }
+      if (base.includes(newNumber)) {
+        showToast(`${newNumber} already exists.`, "error");
+        return;
+      }
+      const operation: OperationRequest = { type: "update", oldValue: oldNumber, newValue: newNumber };
+      runOperation(operation, base);
+      showToast(`Updated ${oldNumber} to ${newNumber} successfully.`, "success");
+      return;
+    }
+
+    const numericValue = Number(value);
+    if (Number.isNaN(numericValue)) {
+      showToast("Enter valid value.", "error");
+      return;
+    }
+
+    if (operationType === "insert" && base.includes(numericValue)) {
+      showToast(`${numericValue} already exists.`, "info");
+      return;
+    }
+    if (operationType === "delete" && base.length === 0) {
+      showToast("Nothing to delete.", "error");
+      return;
+    }
+    if ((operationType === "delete" || operationType === "search") && !base.includes(numericValue)) {
+      showToast(`${numericValue} not found.`, operationType === "search" ? "info" : "error");
+      runOperation({ type: operationType, value: numericValue }, base);
+      return;
+    }
+
+    runOperation({ type: operationType, value: numericValue }, base);
+    if (operationType === "insert") showToast(`Inserted ${numericValue} successfully.`, "success");
+    if (operationType === "delete") showToast(`Deleted ${numericValue} successfully.`, "success");
+    if (operationType === "search") showToast(`${numericValue} found.`, "success");
   };
 
   const reset = () => {
@@ -238,7 +246,6 @@ export default function VisualizerPage({ initialStructureId, onHome }: Visualize
     setSteps([]);
     setStepIndex(0);
     setSummary("Visualizer reset. Choose demo mode or enter a custom operation.");
-    setHistory([]);
     setIsPlaying(false);
   };
 
@@ -255,50 +262,26 @@ export default function VisualizerPage({ initialStructureId, onHome }: Visualize
         ? "Random dataset generated and preview refreshed. Run an operation to inspect the internal mechanics."
         : "Random dataset generated. This structure does not have a preview renderer yet.",
     );
-    setHistory([]);
-    setToast(`Random dataset ready: ${next.join(", ")}`);
-  };
-
-  const replayHistory = (entry: { operation: OperationRequest; dataset: number[] }) => {
-    setDataset(entry.dataset);
-    setDatasetInput(entry.dataset.join(", "));
-    runOperation(entry.operation, entry.dataset, false);
-    setToast(`Replaying ${formatOperation(entry.operation)}`);
-  };
-
-  const compareAvlRedBlack = () => {
-    const avl = visualizerRegistry.find((item) => item.id === "avl");
-    const rb = visualizerRegistry.find((item) => item.id === "red-black");
-    if (!avl || !rb) return;
-    const operation: OperationRequest = { type: "insert", value: 27 };
-    const avlSteps = avl.runOperation(dataset, operation).steps.length;
-    const rbSteps = rb.runOperation(dataset, operation).steps.length;
-    setToast(`Compare mode: AVL ${avlSteps} steps vs Red-Black ${rbSteps} steps for Insert(27).`);
+    showToast(`Random dataset ready: ${next.join(", ")}`, "info");
   };
 
   return (
     <div className="app-shell">
-      <aside className="sidebar">
-        <div className="brand-card">
-          <p className="eyebrow">Step-first learning lab</p>
-          <h1>DSA Visualizer Pro</h1>
-          <p className="muted">
-            Trace comparisons, rotations, recolors, and heap repairs one micro-step at a time.
-          </p>
-          {onHome && (
-            <button className="home-return" onClick={onHome} title="Back to homepage">
-              Homepage
-            </button>
-          )}
-        </div>
-
-        <details className="panel sidebar-section" open>
-          <summary className="panel-header sidebar-summary">
-            <h2>Structures</h2>
-            <span>{visualizerRegistry.filter((item) => item.status === "ready").length} ready</span>
-          </summary>
-          <div className="section-body structure-list">
-            {visualizerRegistry.map((item) => (
+      <aside className="sidebar visualizer-sidebar">
+        <section className="sidebar-middle-section panel">
+          <div className="panel-header sidebar-compact-header">
+            <div className="sidebar-title-group">
+              {onHome && (
+                <button className="sidebar-home-button" onClick={onHome} title="Back to homepage">
+                  Homepage
+                </button>
+              )}
+              <h2>Structures</h2>
+            </div>
+            <span>{sidebarStructures.filter((item) => item.status === "ready").length} Ready</span>
+          </div>
+          <div className="section-body structure-list sidebar-structure-list">
+            {sidebarStructures.map((item) => (
               <button
                 key={item.id}
                 className={`structure-item ${structure.id === item.id ? "selected" : ""}`}
@@ -312,14 +295,13 @@ export default function VisualizerPage({ initialStructureId, onHome }: Visualize
               </button>
             ))}
           </div>
-        </details>
+        </section>
 
-        <details className="panel sidebar-section" open>
-          <summary className="panel-header sidebar-summary">
+        <section className="sidebar-bottom-section panel">
+          <div className="panel-header">
             <h2>Input Mode</h2>
             <span>{mode}</span>
-          </summary>
-          <div className="section-body">
+          </div>
           <div className="segmented">
             <button className={mode === "demo" ? "active" : ""} onClick={() => setMode("demo")}>
               Default Demo
@@ -330,7 +312,7 @@ export default function VisualizerPage({ initialStructureId, onHome }: Visualize
           </div>
 
           {mode === "demo" ? (
-            <div className="mode-card">
+            <div className="mode-card compact-mode-card">
               <p className="label">Dataset</p>
               <p>{structure.demoDataset.join(", ") || "No demo dataset yet"}</p>
               <p className="label">Sequence</p>
@@ -344,7 +326,7 @@ export default function VisualizerPage({ initialStructureId, onHome }: Visualize
               </button>
             </div>
           ) : (
-            <div className="mode-card">
+            <div className="mode-card compact-mode-card">
               <label>
                 Dataset
                 <textarea
@@ -395,11 +377,7 @@ export default function VisualizerPage({ initialStructureId, onHome }: Visualize
               Random
             </button>
           </div>
-          <button className="compare-button" onClick={compareAvlRedBlack}>
-            Compare AVL vs Red-Black
-          </button>
-          </div>
-        </details>
+        </section>
       </aside>
 
       <main className="main-stage">
@@ -521,50 +499,11 @@ export default function VisualizerPage({ initialStructureId, onHome }: Visualize
               In user mode, successful operations update the working dataset so you can continue debugging from the new state.
             </p>
           </section>
-
-          <section className="panel inspector-mini-card">
-            <div className="panel-header">
-              <h2>Complexity</h2>
-            </div>
-            <p className="dataset-display">{complexityFor(structure.id)}</p>
-          </section>
-
-          <section className="panel inspector-mini-card">
-            <div className="panel-header">
-              <h2>Stats</h2>
-            </div>
-            <div className="stats-grid">
-              <span>Nodes <strong>{stats.nodes}</strong></span>
-              <span>Edges <strong>{stats.edges}</strong></span>
-              <span>Leaves <strong>{stats.leaves}</strong></span>
-              <span>Height <strong>{stats.height}</strong></span>
-              <span>Balance <strong>{stats.balance}</strong></span>
-              <span>Ops <strong>{history.length}</strong></span>
-            </div>
-          </section>
-
-          <section className="panel inspector-mini-card history-card">
-            <div className="panel-header">
-              <h2>History</h2>
-              <span>{history.length}</span>
-            </div>
-            <div className="history-list panel-scroll">
-              {history.length === 0 ? (
-                <p className="muted small">Run operations to build replay history.</p>
-              ) : (
-                history.map((entry, index) => (
-                  <button key={`${formatOperation(entry.operation)}-${index}`} onClick={() => replayHistory(entry)}>
-                    {formatOperation(entry.operation)}
-                  </button>
-                ))
-              )}
-            </div>
-          </section>
         </aside>
       </main>
 
-      <div className={`toast ${toast ? "show" : ""}`} role="status" aria-live="polite">
-        {toast}
+      <div className={`toast ${toast.message ? "show" : ""} ${toast.tone}`} role="status" aria-live="polite">
+        {toast.message}
       </div>
     </div>
   );

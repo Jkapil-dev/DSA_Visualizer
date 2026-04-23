@@ -19,25 +19,32 @@ interface BallState {
   flying: boolean;
 }
 
-const SLINGSHOT = { x: 115, y: 390 };
+const SLINGSHOT = { x: 450, y: 432 };
 const GRAVITY = 0.28;
 
 export default function GameSelector({ items, jokesEnabled, onSelect, onQuote, onBadge }: GameSelectorProps) {
   const getQuote = useQuoteDeck();
-  const targets = useMemo(
-    () =>
-      items
-        .filter((item) => item.structureId)
-        .slice(0, 7)
-        .map((item, index) => ({
-          item,
-          x: 330 + (index % 4) * 130,
-          y: 135 + Math.floor(index / 4) * 125,
-          w: 104,
-          h: 54,
-        })),
-    [items],
-  );
+  const targets = useMemo(() => {
+    const byKey = new Map(items.filter((item) => item.structureId).map((item) => [item.key, item]));
+    const layout = [
+      { key: "avl", x: 394, y: 42 },
+      { key: "heap", x: 238, y: 122 },
+      { key: "rb", x: 550, y: 122 },
+      { key: "trie", x: 145, y: 214 },
+      { key: "segment", x: 642, y: 214 },
+      { key: "fenwick", x: 74, y: 314 },
+      { key: "hash", x: 716, y: 314 },
+      { key: "graph", x: 190, y: 394 },
+      { key: "btree", x: 598, y: 394 },
+    ];
+
+    return layout
+      .map((target) => {
+        const item = byKey.get(target.key);
+        return item ? { item, x: target.x, y: target.y, w: 112, h: 54 } : null;
+      })
+      .filter((target): target is { item: SelectorItem; x: number; y: number; w: number; h: number } => Boolean(target));
+  }, [items]);
 
   const [ball, setBall] = useState<BallState>({ x: SLINGSHOT.x, y: SLINGSHOT.y, vx: 0, vy: 0, flying: false });
   const [dragging, setDragging] = useState(false);
@@ -48,8 +55,8 @@ export default function GameSelector({ items, jokesEnabled, onSelect, onQuote, o
 
   const trajectory = useMemo(() => {
     if (!dragging || ball.flying) return [];
-    const vx = (SLINGSHOT.x - ball.x) * 0.16;
-    const vy = (SLINGSHOT.y - ball.y) * 0.16;
+    const vx = (SLINGSHOT.x - ball.x) * 0.36;
+    const vy = (SLINGSHOT.y - ball.y) * 0.36;
     return Array.from({ length: 13 }, (_, index) => {
       const t = index * 3.2;
       return { x: SLINGSHOT.x + vx * t, y: SLINGSHOT.y + vy * t + 0.5 * GRAVITY * t * t };
@@ -129,8 +136,8 @@ export default function GameSelector({ items, jokesEnabled, onSelect, onQuote, o
     const rect = event.currentTarget.getBoundingClientRect();
     const x = ((event.clientX - rect.left) / rect.width) * 900;
     const y = ((event.clientY - rect.top) / rect.height) * 500;
-    const dx = Math.max(-105, Math.min(55, x - SLINGSHOT.x));
-    const dy = Math.max(-80, Math.min(90, y - SLINGSHOT.y));
+    const dx = Math.max(-185, Math.min(185, x - SLINGSHOT.x));
+    const dy = Math.max(-145, Math.min(90, y - SLINGSHOT.y));
     setBall({ x: SLINGSHOT.x + dx, y: SLINGSHOT.y + dy, vx: 0, vy: 0, flying: false });
   };
 
@@ -139,8 +146,8 @@ export default function GameSelector({ items, jokesEnabled, onSelect, onQuote, o
     setDragging(false);
     setBall((current) => ({
       ...current,
-      vx: (SLINGSHOT.x - current.x) * 0.16,
-      vy: (SLINGSHOT.y - current.y) * 0.16,
+      vx: (SLINGSHOT.x - current.x) * 0.36,
+      vy: (SLINGSHOT.y - current.y) * 0.36,
       flying: true,
     }));
   };
@@ -167,10 +174,9 @@ export default function GameSelector({ items, jokesEnabled, onSelect, onQuote, o
         <defs>
           <filter id="targetGlow"><feGaussianBlur stdDeviation="4" result="blur" /><feMerge><feMergeNode in="blur" /><feMergeNode in="SourceGraphic" /></feMerge></filter>
         </defs>
-        <path className="terrain-line" d="M0 430 C160 390 250 460 410 420 C600 370 720 450 900 395" />
+        <path className="terrain-line" d="M0 455 C180 430 310 470 450 438 C610 405 735 468 900 428" />
         <g className="slingshot-frame">
-          <path d="M84 430 L112 322 L142 430" />
-          <line x1="112" y1="322" x2={ball.x} y2={ball.y} />
+          <path d="M418 462 L450 354 L482 462" />
         </g>
         {targets.map((target) => (
           <g key={target.item.key} className={`target-card ${hitKey === target.item.key ? "hit" : ""}`} filter="url(#targetGlow)">

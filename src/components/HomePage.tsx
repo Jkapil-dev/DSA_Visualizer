@@ -64,6 +64,13 @@ export default function HomePage({ selectedStructure, onEnterVisualizer, onRepla
     });
   };
 
+  const scrollToSelector = (nextMode?: "quick" | "game") => {
+    if (nextMode) {
+      setMode(nextMode);
+    }
+    window.requestAnimationFrame(() => scrollToSection("selector"));
+  };
+
   const selectItem = (item: SelectorItem) => {
     if (item.structureId) {
       onEnterVisualizer(item.structureId);
@@ -77,8 +84,8 @@ export default function HomePage({ selectedStructure, onEnterVisualizer, onRepla
       <div className="landing-bg-stars" />
       <Navbar
         onHome={() => scrollToSection("home")}
-        onQuickSelect={() => { setMode("quick"); scrollToSection("selector"); }}
-        onGameMode={() => { setMode("game"); scrollToSection("selector"); }}
+        onQuickSelect={() => scrollToSelector("quick")}
+        onGameMode={() => scrollToSelector("game")}
         onAbout={() => scrollToSection("about")}
         onEnterVisualizer={() => onEnterVisualizer(selectedStructure ?? "avl")}
         onReplayIntro={onReplayIntro}
@@ -91,8 +98,8 @@ export default function HomePage({ selectedStructure, onEnterVisualizer, onRepla
           <p className="hero-subtitle">Learn AVL, Heap, Red Black Trees and more through interaction.</p>
           <div className="hero-actions">
             <button className="hero-primary" onClick={() => onEnterVisualizer(selectedStructure ?? "avl")}>Start Learning</button>
-            <button className="hero-secondary" onClick={() => { setMode("quick"); scrollToSection("selector"); }}>Choose Structure</button>
-            <button className="hero-secondary" onClick={() => { setMode("game"); scrollToSection("selector"); }}>Play Selector Mode</button>
+            <button className="hero-secondary" onClick={() => scrollToSelector("quick")}>Choose Structure</button>
+            <button className="hero-secondary" onClick={() => scrollToSelector("game")}>Play Selector Mode</button>
           </div>
         </div>
         <div className="hero-orbit-card" aria-hidden="true">
@@ -117,8 +124,8 @@ export default function HomePage({ selectedStructure, onEnterVisualizer, onRepla
             <h2>{mode === "quick" ? "Quick Select Mode" : "Game Mode: Slingshot"}</h2>
           </div>
           <div className="selector-actions">
-            <button className={mode === "quick" ? "active" : ""} onClick={() => setMode("quick")}>Quick Select</button>
-            <button className={mode === "game" ? "active" : ""} onClick={() => setMode("game")}>Game Mode</button>
+            <button className={mode === "quick" ? "active" : ""} onClick={() => scrollToSelector("quick")}>Quick Select</button>
+            <button className={mode === "game" ? "active" : ""} onClick={() => scrollToSelector("game")}>Game Mode</button>
             <button onClick={toggleJokes}>{jokesEnabled ? "Disable jokes" : "Enable jokes"}</button>
           </div>
         </div>

@@ -75,7 +75,7 @@ function runQueue(dataset: number[], operation: OperationRequest): GeneratedSequ
   const next = applyDataset(dataset, operation);
   const initial = linearNodes(dataset, 250, "queue");
   const after = linearNodes(next, 250, "queue");
-  const active = operation.type === "delete" ? [initial[0]?.id].filter(Boolean) as string[] : [after.at(-1)?.id].filter(Boolean) as string[];
+  const active = operation.type === "delete" ? [initial[0]?.id].filter(Boolean) as string[] : [after[after.length - 1]?.id].filter(Boolean) as string[];
   return {
     dataset: next,
     summary: `QUEUE ${operation.type.toUpperCase()} generated 3 debugging steps.`,
@@ -96,9 +96,9 @@ function runStack(dataset: number[], operation: OperationRequest): GeneratedSequ
     dataset: next,
     summary: `STACK ${operation.type.toUpperCase()} generated 3 debugging steps.`,
     steps: [
-      step("Stack state", "Top of stack is the highest visible block.", "Stacks preserve LIFO order.", "idle", initial, [], [initial.at(-1)?.id].filter(Boolean) as string[]),
-      step(operation.type === "insert" ? "Push top" : operation.type === "delete" ? "Pop top" : "Inspect top-down", "The operation touches the stack top first.", "Only the top item is directly accessible in a stack.", operation.type === "insert" ? "insert" : operation.type === "delete" ? "delete" : "compare", after, [], [after.at(-1)?.id].filter(Boolean) as string[], 2),
-      step("Stack invariant restored", "The stack remains a clean LIFO sequence.", "All future pops still remove the newest remaining item.", "result", after, [], [after.at(-1)?.id].filter(Boolean) as string[], 3),
+      step("Stack state", "Top of stack is the highest visible block.", "Stacks preserve LIFO order.", "idle", initial, [], [initial[initial.length - 1]?.id].filter(Boolean) as string[]),
+      step(operation.type === "insert" ? "Push top" : operation.type === "delete" ? "Pop top" : "Inspect top-down", "The operation touches the stack top first.", "Only the top item is directly accessible in a stack.", operation.type === "insert" ? "insert" : operation.type === "delete" ? "delete" : "compare", after, [], [after[after.length - 1]?.id].filter(Boolean) as string[], 2),
+      step("Stack invariant restored", "The stack remains a clean LIFO sequence.", "All future pops still remove the newest remaining item.", "result", after, [], [after[after.length - 1]?.id].filter(Boolean) as string[], 3),
     ],
   };
 }
@@ -208,7 +208,7 @@ function runBTree(dataset: number[], operation: OperationRequest): GeneratedSequ
   const edges = nodes.slice(1).map((node) => ({ from: nodes[0].id, to: node.id }));
   return { dataset: applyDataset(dataset, operation), summary: "B-TREE generated insert/split/traversal steps.", steps: [
     step("Multi-key node", "A B-Tree node can hold multiple sorted keys.", "Wide nodes reduce height and keep disk/page access efficient.", "idle", nodes, edges, [nodes[0]?.id].filter(Boolean) as string[]),
-    step("Insert into leaf", "Place the key in sorted order within a leaf node.", "B-Tree insertions happen at leaves before split repair.", "insert", nodes, edges, [nodes.at(-1)?.id].filter(Boolean) as string[], 2),
+    step("Insert into leaf", "Place the key in sorted order within a leaf node.", "B-Tree insertions happen at leaves before split repair.", "insert", nodes, edges, [nodes[nodes.length - 1]?.id].filter(Boolean) as string[], 2),
     step("Split if full", "Overflow promotes a middle key and divides the node.", "Splits preserve all leaves at the same depth.", "rebalance", nodes, edges, nodes.map((node) => node.id), 3),
   ] };
 }
@@ -229,7 +229,7 @@ function define(
     status: "ready",
     demoDataset,
     demoOperations: [
-      { type: "insert", value: demoDataset.at(-1)! + 3 },
+      { type: "insert", value: demoDataset[demoDataset.length - 1] + 3 },
       { type: "search", value: demoDataset[0] },
       { type: "delete", value: demoDataset[0] },
     ],
